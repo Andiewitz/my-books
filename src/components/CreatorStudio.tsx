@@ -20,7 +20,7 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { db, doc, setDoc, collection, updateDoc, getDocs, deleteDoc } from "../lib/firebase";
+import { api } from "../lib/api";
 import { Book, Chapter } from "../types";
 
 interface CreatorStudioProps {
@@ -93,21 +93,8 @@ export function CreatorStudio({ user, books, onClose, onRefreshBooks }: CreatorS
   const fetchChapters = async (bookId: string) => {
     setIsLoading(true);
     try {
-      const colRef = collection(db, "books", bookId, "chapters");
-      const snap = await getDocs(colRef);
-      const list: Chapter[] = [];
-      snap.forEach((doc) => {
-        const d = doc.data();
-        list.push({
-          id: doc.id,
-          bookId,
-          title: d.title || "",
-          content: d.content || "",
-          order: d.order || 0,
-          createdAt: d.createdAt || ""
-        });
-      });
-      list.sort((a, b) => a.order - b.order);
+      const { chapters } = await api.getChapters(bookId);
+      const list = [...chapters].sort((a, b) => a.order - b.order);
       setChapters(list);
       setChapterNumber(list.length + 1);
     } catch (err) {
@@ -124,22 +111,13 @@ export function CreatorStudio({ user, books, onClose, onRefreshBooks }: CreatorS
     setIsLoading(true);
     setError(null);
     try {
-      const newBookId = `book-${Date.now()}`;
       const coverUrl = customCover.trim() || bookCover;
-      const newBook: Book = {
-        id: newBookId,
+      const { book: newBook } = await api.createBook({
         title: bookTitle,
         image: coverUrl,
         synopsis: bookSynopsis,
         author: user?.displayName || "Author",
         createdAt: new Date().toISOString()
-      };
-
-      await setDoc(doc(db, "books", newBookId), newBook);
-      // Initialize book stats too
-      await setDoc(doc(db, "book_stats", newBookId), {
-        likesCount: 0,
-        likedBy: []
       });
 
       setSuccessMessage("Book created successfully!");
@@ -173,16 +151,15 @@ export function CreatorStudio({ user, books, onClose, onRefreshBooks }: CreatorS
     setIsLoading(true);
     setError(null);
     try {
-      const chapId = editingChapter ? editingChapter.id : `chapter-${Date.now()}`;
-      const chapterData = {
+      const chapId = editingChapter ? editingChapter.id : undefined;
+      await api.saveChapter(selectedBook.id, {
+        id: chapId,
         title: chapterTitle,
         content: contentToSave,
         order: chapterNumber,
-        createdAt: editingChapter ? editingChapter.createdAt : new Date().toISOString()
-      };
+        createdAt: editingChapter ? editingChapter.createdAt : undefined,
+      });
 
-      await setDoc(doc(db, "books", selectedBook.id, "chapters", chapId), chapterData);
-      
       setSuccessMessage(editingChapter ? "Chapter updated!" : "Chapter published instantly!");
       setChapterTitle("");
       setPlainContent("");
@@ -220,7 +197,7 @@ export function CreatorStudio({ user, books, onClose, onRefreshBooks }: CreatorS
 
     setIsLoading(true);
     try {
-      await deleteDoc(doc(db, "books", selectedBook.id, "chapters", chapId));
+      await api.deleteChapter(selectedBook.id, chapId);
       setSuccessMessage("Chapter deleted.");
       fetchChapters(selectedBook.id);
     } catch (err: any) {

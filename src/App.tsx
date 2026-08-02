@@ -5,80 +5,11 @@ import { BookDetailsModal } from './components/BookDetailsModal';
 import { ReadingRoom } from './components/ReadingRoom';
 import { CreatorStudio } from './components/CreatorStudio';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  auth, 
-  onAuthStateChanged, 
-  signOut, 
-  db, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  updateDoc, 
-  increment, 
-  arrayUnion, 
-  arrayRemove, 
-  collection, 
-  onSnapshot,
-  getDocs,
-  User 
-} from './lib/firebase';
+import { api, AppUser } from './lib/api';
 import { Book, Chapter } from './types';
 
-// Default starter books to seed the empty database
-const DEFAULT_SEED_BOOKS = [
-  { 
-    id: 'book-1', 
-    title: 'LOGOUT', 
-    image: '/LOGOUT.png', 
-    synopsis: 'When a digital lockdown traps millions inside the virtual sphere, an underground coder has to find the physical LOGOUT trigger before the mainframe performs a terminal system purge. A fast-paced tech-noir thriller.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-2', 
-    title: 'THE CASSIDY CHRONICLES', 
-    image: 'https://images.unsplash.com/photo-1529335764857-3f1164d1cb24?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'A galaxy on the brink of division. Captain Silas Cassidy discovers a derelict colony ship containing secrets that could rewrite stellar history—or incinerate the entire Outer Rim.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-3', 
-    title: 'DELILAH', 
-    image: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'Delilah remembers everything except the last 24 hours. Armed with only an analog watch and a cryptic note, she embarks on a high-stakes investigation across a rainy neon-lit city.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-4', 
-    title: 'THE BLACK BOX', 
-    image: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'Deep beneath the Atlantic, an exploration crew uncovers a mysterious obsidian container emitting a low-frequency pulse. It doesn’t belong to Earth, and it’s waking up.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-5', 
-    title: 'TRIGGER DISCIPLINE', 
-    image: 'https://images.unsplash.com/photo-1510525009512-ad7fc13eefab?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'A retired intelligence marksman gets drawn back into the fold when a mysterious target turns out to be his former protege. A gritty tale of loyalty, betrayal, and absolute precision.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-6', 
-    title: 'FACULTY', 
-    image: 'https://images.unsplash.com/photo-1506880018603-83d5b814b5a6?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'At an elite boarding school hidden deep in the Swiss Alps, the students discover the faculty aren’t teaching academic curricula—they’re conditioning the next generation of global assets.',
-    author: 'Andrei'
-  },
-  { 
-    id: 'book-7', 
-    title: 'OF THE FLIES', 
-    image: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80', 
-    synopsis: 'An intense ecological drama following a remote archipelago where a swarm of biomechanical insects begins altering the behavior of native wildlife and human settlers.',
-    author: 'Andrei'
-  }
-];
-
 interface NavbarProps {
-  user: User | null;
+  user: AppUser | null;
   onOpenAuth: (mode: 'signup' | 'login') => void;
   onLogout: () => void;
   isCreator: boolean;
@@ -284,7 +215,7 @@ function FloatingCard({ avatar, username, text, likes, className = "", delay = 0
 }
 
 interface HeroProps {
-  user: User | null;
+  user: AppUser | null;
   onOpenAuth: (mode: 'signup' | 'login') => void;
 }
 
@@ -421,12 +352,12 @@ function Hero({ user, onOpenAuth }: HeroProps) {
 }
 
 interface TrendingProps {
-  user: User | null;
+  user: AppUser | null;
   books: Book[];
   bookStats: Record<string, { likesCount: number; likedBy: string[] }>;
   onOpenAuth: (mode: 'signup' | 'login') => void;
   onSelectBook: (book: Book) => void;
-  onLike: (bookId: number) => void;
+  onLike: (bookId: string) => void;
 }
 
 const trendingListVariants = {
@@ -512,8 +443,7 @@ function Trending({ user, books, bookStats, onOpenAuth, onSelectBook, onLike }: 
                     if (!user) {
                       onOpenAuth('login');
                     } else {
-                      const idNum = parseInt(book.id.replace("book-", "")) || 0;
-                      onLike(idNum);
+                      onLike(book.id);
                     }
                   }}
                   className={`flex items-center gap-1.5 px-2 py-1 rounded-full backdrop-blur-md text-xs font-bold shadow-sm transition-all duration-200 border-none cursor-pointer ${
@@ -545,7 +475,7 @@ function Trending({ user, books, bookStats, onOpenAuth, onSelectBook, onLike }: 
 }
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup');
   const [books, setBooks] = useState<Book[]>([]);
@@ -557,78 +487,33 @@ export default function App() {
   const [isCreatorStudioOpen, setIsCreatorStudioOpen] = useState(false);
   const [isCreatorModeSimulated, setIsCreatorModeSimulated] = useState(false);
 
-  // 1. Subscribe to Auth state changes
+  // 1. Restore the session and current user
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-    });
-    return () => unsubscribe();
+    api.me()
+      .then(({ user }) => setUser(user))
+      .catch(() => setUser(null));
   }, []);
 
-  // 2. Subscribe to Real-time books collection in Firestore
+  // 2. Load books + stats from the serverless API (polls so likes stay fresh)
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "books"), (snapshot) => {
-      const list: Book[] = [];
-      snapshot.forEach((doc) => {
-        const d = doc.data();
-        list.push({
-          id: doc.id,
-          title: d.title || "",
-          image: d.image || "",
-          synopsis: d.synopsis || "",
-          author: d.author || "Andrei",
-          createdAt: d.createdAt || ""
-        });
-      });
-
-      if (snapshot.empty) {
-        // Auto-seed books into Firestore if the database is newly provisioned
-        seedBooksDatabase();
-      } else {
-        // Sort to maintain layout consistency
-        list.sort((a, b) => {
-          const idA = parseInt(a.id.replace("book-", "")) || 0;
-          const idB = parseInt(b.id.replace("book-", "")) || 0;
-          return idA - idB;
-        });
-        setBooks(list);
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const { books, stats } = await api.getBooks();
+        if (cancelled) return;
+        setBooks(books);
+        setBookStats(stats);
+      } catch (err) {
+        console.error("Error loading books:", err);
       }
-    });
-
-    return () => unsubscribe();
+    };
+    load();
+    const interval = setInterval(load, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
-
-  // 3. Subscribe to Firestore database snapshot for book stats
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "book_stats"), (snapshot) => {
-      const stats: Record<string, { likesCount: number; likedBy: string[] }> = {};
-      snapshot.forEach((doc) => {
-        const data = doc.data();
-        stats[doc.id] = {
-          likesCount: data.likesCount || 0,
-          likedBy: data.likedBy || [],
-        };
-      });
-      setBookStats(stats);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  const seedBooksDatabase = async () => {
-    console.log("Seeding books to Firestore...");
-    try {
-      for (const b of DEFAULT_SEED_BOOKS) {
-        await setDoc(doc(db, "books", b.id), b);
-        // Initialize corresponding stats
-        await setDoc(doc(db, "book_stats", b.id), {
-          likesCount: 0,
-          likedBy: []
-        });
-      }
-    } catch (err) {
-      console.error("Failed to seed books collection:", err);
-    }
-  };
 
   const handleOpenAuth = (mode: 'signup' | 'login') => {
     setAuthMode(mode);
@@ -637,43 +522,22 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await api.logout();
     } catch (err) {
       console.error("Error signing out:", err);
     }
+    setUser(null);
   };
 
-  const handleLike = async (bookIdNum: number) => {
+  const handleLike = async (bookId: string) => {
     if (!user) {
       handleOpenAuth('login');
       return;
     }
 
-    const bId = `book-${bookIdNum}`;
-    const bookDocRef = doc(db, "book_stats", bId);
-    const stats = bookStats[bId] || { likesCount: 0, likedBy: [] };
-    const isLiked = stats.likedBy.includes(user.uid);
-
     try {
-      if (isLiked) {
-        await updateDoc(bookDocRef, {
-          likesCount: increment(-1),
-          likedBy: arrayRemove(user.uid)
-        });
-      } else {
-        const docSnap = await getDoc(bookDocRef);
-        if (!docSnap.exists()) {
-          await setDoc(bookDocRef, {
-            likesCount: 1,
-            likedBy: [user.uid]
-          });
-        } else {
-          await updateDoc(bookDocRef, {
-            likesCount: increment(1),
-            likedBy: arrayUnion(user.uid)
-          });
-        }
-      }
+      const { stats } = await api.toggleLike(bookId);
+      setBookStats((prev) => ({ ...prev, [bookId]: stats }));
     } catch (err) {
       console.error("Error toggling support like:", err);
     }
@@ -704,7 +568,7 @@ export default function App() {
             <Hero user={user} onOpenAuth={handleOpenAuth} />
             <Trending 
               user={user} 
-              books={books.length > 0 ? books : DEFAULT_SEED_BOOKS.map(b => ({ ...b, id: b.id } as Book))} 
+              books={books} 
               bookStats={bookStats} 
               onOpenAuth={handleOpenAuth} 
               onSelectBook={(book) => setSelectedBook(book)}
@@ -740,7 +604,12 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <AuthModal isOpen={isAuthOpen} onOpenChange={setIsAuthOpen} defaultMode={authMode} />
+      <AuthModal 
+        isOpen={isAuthOpen} 
+        onOpenChange={setIsAuthOpen} 
+        defaultMode={authMode} 
+        onAuthenticated={(u) => setUser(u)} 
+      />
     </div>
   );
 }

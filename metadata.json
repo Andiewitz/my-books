@@ -1,6 +1,0 @@
-{
-  "name": "Story Platform UI",
-  "description": "A modern story sharing platform landing page",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

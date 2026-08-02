@@ -11,25 +11,16 @@ import {
 } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import {
-  auth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  signInWithPopup,
-  GoogleAuthProvider,
-  db,
-  doc,
-  setDoc,
-} from "../lib/firebase";
+import { api, AppUser } from "../lib/api";
 
 interface AuthModalProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   defaultMode?: "signup" | "login";
+  onAuthenticated: (user: AppUser) => void;
 }
 
-export function AuthModal({ isOpen, onOpenChange, defaultMode = "signup" }: AuthModalProps) {
+export function AuthModal({ isOpen, onOpenChange, defaultMode = "signup", onAuthenticated }: AuthModalProps) {
   const [mode, setMode] = React.useState<"signup" | "login">(defaultMode);
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -56,77 +47,29 @@ export function AuthModal({ isOpen, onOpenChange, defaultMode = "signup" }: Auth
     setError(null);
 
     try {
+      let user: AppUser;
       if (mode === "signup") {
-        // Create user
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        const user = userCredential.user;
-
-        // Update display name
-        await updateProfile(user, { displayName: name });
-
-        // Save profile in Firestore
-        await setDoc(doc(db, "users", user.uid), {
-          uid: user.uid,
-          displayName: name,
-          email: email,
-          createdAt: new Date().toISOString(),
-          likedBooks: [],
-        });
+        const result = await api.signup(name, email, password);
+        user = result.user;
       } else {
-        // Sign in
-        await signInWithEmailAndPassword(auth, email, password);
+        const result = await api.login(email, password);
+        user = result.user;
       }
+      onAuthenticated(user);
       onOpenChange(false);
     } catch (err: any) {
       console.error("Auth error:", err);
-      // Clean up user-friendly error messages
-      if (err.code === "auth/email-already-in-use") {
-        setError("This email address is already in use.");
-      } else if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
-        setError("Invalid email or password.");
-      } else if (err.code === "auth/weak-password") {
-        setError("Password should be at least 6 characters.");
-      } else {
-        setError(err.message || "An authentication error occurred.");
-      }
+      setError(err.message || "An authentication error occurred.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = () => {
     setIsLoading(true);
     setError(null);
-    const provider = new GoogleAuthProvider();
-    try {
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-
-      // Save user to firestore if not exists
-      await setDoc(
-        doc(db, "users", user.uid),
-        {
-          uid: user.uid,
-          displayName: user.displayName || "Google Reader",
-          email: user.email || "",
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-      
-      onOpenChange(false);
-    } catch (err: any) {
-      console.error("Google sign-in error:", err);
-      if (err.code === "auth/popup-blocked") {
-        setError("Pop-up blocked. Please enable pop-ups or click the 'Open in details' button to log in.");
-      } else if (err.code === "auth/cancelled-popup-request") {
-        setError("Sign-in cancelled.");
-      } else {
-        setError("Google authentication failed. If you are inside an iframe preview, please open the application in a new tab first!");
-      }
-    } finally {
-      setIsLoading(false);
-    }
+    // Full-page redirect; the app reloads and restores the session on return.
+    window.location.href = "/api/auth/google";
   };
 
   return (

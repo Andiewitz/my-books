@@ -13,7 +13,7 @@ import {
   Layers,
   Edit2
 } from "lucide-react";
-import { db, doc, getDocs, collection } from "../lib/firebase";
+import { api } from "../lib/api";
 import { Book, Chapter, BookStats } from "../types";
 
 interface BookDetailsModalProps {
@@ -21,7 +21,7 @@ interface BookDetailsModalProps {
   user: any;
   bookStats: BookStats | null;
   onClose: () => void;
-  onLike: (bookId: number) => void;
+  onLike: (bookId: string) => void;
   onReadChapter: (chapter: Chapter) => void;
   onOpenCreatorStudio: (book: Book) => void;
 }
@@ -51,22 +51,9 @@ export function BookDetailsModal({
   const fetchChapters = async () => {
     setIsLoading(true);
     try {
-      const colRef = collection(db, "books", book.id, "chapters");
-      const snap = await getDocs(colRef);
-      const list: Chapter[] = [];
-      snap.forEach((doc) => {
-        const d = doc.data();
-        list.push({
-          id: doc.id,
-          bookId: book.id,
-          title: d.title || "",
-          content: d.content || "",
-          order: d.order || 0,
-          createdAt: d.createdAt || ""
-        });
-      });
-      list.sort((a, b) => a.order - b.order);
-      setChapters(list);
+      const { chapters } = await api.getChapters(book.id);
+      const sorted = [...chapters].sort((a, b) => a.order - b.order);
+      setChapters(sorted);
     } catch (err) {
       console.error("Error fetching chapters for modal:", err);
     } finally {
@@ -120,7 +107,7 @@ export function BookDetailsModal({
             {/* Support and Likes stats */}
             <div className="mt-6 flex flex-col items-center gap-2">
               <button 
-                onClick={() => onLike(parseInt(book.id.replace("book-", "")) || 0)}
+                onClick={() => onLike(book.id)}
                 className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer shadow-md active:scale-95 ${
                   isLiked 
                     ? "bg-brand-orange text-white" 
@@ -157,7 +144,7 @@ export function BookDetailsModal({
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-gray-400">Synopsis</h4>
               <p className="font-sans text-sm md:text-base text-gray-700 leading-relaxed max-w-xl">
-                {book.synopsis || "Welcome to my private manuscript desk. This early-access book is hosted on Firestore so you will automatically see my chapters, revisions, and side stories the instant I finish drafting them. Click support below to save it to your profile!"}
+                {book.synopsis || "Welcome to my private manuscript desk. This early-access book lives in my serverless library, so you'll automatically see my chapters, revisions, and side stories the instant I finish drafting them. Click support below to save it to your profile!"}
               </p>
             </div>
 

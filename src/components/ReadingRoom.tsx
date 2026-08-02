@@ -16,7 +16,7 @@ import {
   BookOpen
 } from "lucide-react";
 import { Chapter, Book } from "../types";
-import { db, collection, getDocs } from "../lib/firebase";
+import { api } from "../lib/api";
 
 interface ReadingRoomProps {
   chapter: Chapter;
@@ -93,22 +93,9 @@ export function ReadingRoom({ chapter, book, onBackToBook }: ReadingRoomProps) {
 
   const fetchAllChapters = async () => {
     try {
-      const colRef = collection(db, "books", book.id, "chapters");
-      const snap = await getDocs(colRef);
-      const list: Chapter[] = [];
-      snap.forEach((doc) => {
-        const d = doc.data();
-        list.push({
-          id: doc.id,
-          bookId: book.id,
-          title: d.title || "",
-          content: d.content || "",
-          order: d.order || 0,
-          createdAt: d.createdAt || ""
-        });
-      });
-      list.sort((a, b) => a.order - b.order);
-      setAllChapters(list);
+      const { chapters } = await api.getChapters(book.id);
+      const sorted = [...chapters].sort((a, b) => a.order - b.order);
+      setAllChapters(sorted);
     } catch (err) {
       console.error("Error loading chapters in ReadingRoom:", err);
     }
